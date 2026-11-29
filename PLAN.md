@@ -237,13 +237,18 @@ diffuser. Batch state: tote level ↓, tank level ↑, transfer time = V/Q.
   from Q. Baffles: kill solid-body swirl, convert it to turbulence.
 
 ### Velocity field (solved — Navier–Stokes)
-- Projection-method solve on the MAC grid (see §0): impeller as moving-wall
-  cells, baffles/walls no-slip, rigid lid. Discharge pattern, circulation
-  loops and swirl emerge from the solve rather than being prescribed.
+- Projection-method solve on the MAC grid (see §0): baffles/walls no-slip,
+  rigid lid. Impeller as a *drive region* (as built — refined from the
+  moving-wall sketch): faces in the swept volume are relaxed toward
+  solid-body rotation Ω×r plus a pumping component (axial pitched-blade /
+  radial Rushton, coefficient k_pump), then projected — fluid passes through
+  the impeller plane; discharge magnitude is partly prescribed, tank-scale
+  circulation emerges. Pressure Poisson by sparse direct solve (scipy LU,
+  factorized once; SOR fallback).
 - Diagnostics from the field: pumping rate through the impeller plane
-  (→ effective Nq), torque on impeller cells (→ power draw, → effective Np),
-  volume-averaged ε. Compare against the correlations in §2 — agreement is
-  a result, disagreement is reported, not hidden.
+  (→ effective Nq), drive-region power (→ effective Np), volume-averaged ε.
+  Compare against the correlations in §2 — agreement is a result,
+  disagreement is reported, not hidden.
 
 ### Scalar transport (blending + diffusion)
 - ∂c/∂t + u·∇c = ∇·((D_m + D_t)∇c) on the same grid, u from the solve.
@@ -309,6 +314,20 @@ Tabs:
 2. **Tank NS solver** — MAC projection solve + impeller/baffle geometry;
    validate (Taylor–Green, lid-driven cavity, divergence) before any
    mixing claim. Then scalar transport + blend metrics on the solved field.
+   **DONE 2026-11-29** (`solver.py`, `tank.py`, `test_solver.py`, Tank 3D tab
+   in `app.py`). Validation: Taylor–Green E(t) within 2–4% of analytic,
+   L2 velocity error 0.014; lid-driven cavity vs Ghia et al. (1982):
+   max centerline error 0.0036 (Re=100), 0.032 (Re=400) on 48²;
+   max|div u| ~1e-13 (direct Poisson) / ~1e-6 (SOR); scalar mass drift
+   1.2% uncorrected, exact with rescale; diffusion variance exact.
+   Two bugs found+fixed during validation: plain semi-Lagrangian 15–25%
+   too dissipative → MacCormack; edge-pad Laplacian gave slip walls →
+   no-slip ghost correction. SOR hits iteration cap on tall Neumann
+   domains → sparse-direct (scipy LU) default. Tank tab: impeller
+   (pitched/Rushton), D/T, rpm, recirculation, transfer jet from Phase-1
+   operating point, μ(γ̇,c) log-mixing, θ95/Np/Nq vs correlations,
+   regime note with Δ/η. Theory §8–12 added; KaTeX 118/118.
+   Not verified: live in-app screenshot (localhost wall).
 3. **Theory tab** — derivations per unit (geometric where better, NS where
    it earns its keep) + regime map.
 4. **Verify + push** — conservation, limits, solver benchmarks, KaTeX,
