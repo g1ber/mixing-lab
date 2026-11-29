@@ -1,10 +1,14 @@
 """
-app.py — 3D Mixing Lab, Phase 1: the transfer line.
+app.py — 3D Mixing Lab.
 
-Tote (330 gal viscous detergent) -> pump -> riser -> horizontal run -> nozzle
--> stirred tank. Generalized-Newtonian rheology, wall slip (Navier / Mooney)
-explored against no-slip, PD vs centrifugal pump, batch transfer.
-Tank 3D model arrives in Phase 2; theory for Phase 1 units is in the Theory tab.
+Phase 1: transfer line — tote (330 gal viscous detergent) -> pump -> riser ->
+horizontal run -> nozzle -> stirred tank. Generalized-Newtonian rheology,
+wall slip (Navier / Mooney) explored against no-slip, PD vs centrifugal
+pump, batch transfer.
+Phase 2: the stirred tank in 3D — MAC-grid Navier-Stokes solve with impeller
+drive region, baffles, recirculation loop, scalar blending with mu(c)
+coupling. Solver validated in test_solver.py (Taylor-Green, lid-driven
+cavity vs Ghia et al. 1982) before any mixing claim is made.
 
 Run: streamlit run app.py
 """
@@ -14,14 +18,16 @@ import matplotlib.pyplot as plt
 import streamlit as st
 
 import physics as ph
+import tank as tk
 
 GAL_TO_M3 = 3.785411784e-3
 FT_TO_M = 0.3048
 
-st.set_page_config(page_title="3D Mixing Lab — Phase 1: Transfer Line", layout="wide")
-st.title("3D Mixing Lab — Phase 1: Transfer Line")
-st.caption("Tote → pump → riser → horizontal run → nozzle → stirred tank. "
-           "Tank 3D model comes in Phase 2.")
+st.set_page_config(page_title="3D Mixing Lab", layout="wide")
+st.title("3D Mixing Lab")
+st.caption("Phase 1: transfer line (tote → pump → riser → nozzle → tank). "
+           "Phase 2: the stirred tank in 3D — Navier–Stokes solve, blending, "
+           "recirculation.")
 
 # ----------------------------------------------------------------------------
 # Sidebar: fluid
@@ -150,7 +156,7 @@ sysd = op["system"]
 sol = sysd["sol"]
 Q_op = op["Q"]
 
-tab_line, tab_theory = st.tabs(["Transfer line", "Theory"])
+tab_line, tab_tank, tab_theory = st.tabs(["Transfer line", "Tank 3D", "Theory"])
 
 with tab_line:
     if Q_op <= 0:
@@ -298,6 +304,163 @@ with tab_line:
             st.warning("Batch did not complete: flow stopped before the tote emptied "
                        "(pump can no longer overcome the system).")
 
+with tab_tank:
+    st.subheader("Stirred tank in 3D — Navier–Stokes solve + blending")
+    st.caption("MAC-grid projection solver (solver.py), validated against "
+               "Taylor–Green decay and the Ghia et al. (1982) lid-driven cavity "
+               "in test_solver.py. Impeller = drive region (solid-body rotation "
+               "+ pumping component); baffles and cylinder are stair-stepped "
+               "solid cells; rigid lid; μ(γ̇, c) by log-mixing; Smagorinsky "
+               "eddy viscosity beyond the DNS range. A run takes ~1–4 min.")
+
+    tc = st.columns(4)
+    impeller = tc[0].selectbox("Impeller", ["pitched", "rushton"],
+                               format_func=lambda s: "Pitched-blade 45°" if s == "pitched" else "Rushton")
+    DT_ratio = tc[0].slider("Impeller D/T", 0.25, 0.6, 0.4, 0.01)
+    N_rpm_t = tc[0].slider("Impeller speed (rpm)", 10.0, 300.0, 90.0, 1.0)
+    k_pump = tc[0].slider("Pumping coeff. k_pump", 0.1, 0.8, 0.4, 0.05)
+    Q_recirc_Ls = tc[1].slider("Recirculation Q (L/s)", 0.0, 100.0, 40.0, 1.0)
+    use_transfer = tc[1].checkbox("Transfer jet (Phase-1 Q) for first t_transfer", value=True)
+    c_heel = tc[1].slider("Heel detergent fraction c_heel", 0.5, 1.0, 0.87, 0.01)
+    tc[1].caption("c = 1 is tote concentrate, c = 0 is water. c_heel = 0.87 ≈ "
+                  "400 cP heel under log-mixing against a 1000 cP concentrate.")
+    grid_choice = tc[2].selectbox("Grid", ["Coarse 16×16×40", "Default 20×20×48", "Fine 28×28×64"],
+                                  index=1)
+    t_end_t = tc[2].slider("Simulate to (s)", 60.0, 600.0, 180.0, 10.0)
+    D_m = tc[2].select_slider("Molecular diffusivity D_m (m²/s)",
+                              [1e-11, 1e-10, 1e-9, 1e-8], value=1e-9,
+                              format_func=lambda v: f"{v:.0e}")
+    H_liq = tc[3].slider("Liquid depth (m)", 2.0, 4.57, 4.12, 0.05)
+    z_imp_frac = tc[3].slider("Impeller height (× H_liq)", 0.15, 0.5, 0.30, 0.01)
+    baffles_on = tc[3].checkbox("4 baffles (T/12)", value=True)
+
+    grid_map = {"Coarse 16×16×40": (16, 16, 40), "Default 20×20×48": (20, 20, 48),
+                "Fine 28×28×64": (28, 28, 64)}
+    N_grid = grid_map[grid_choice]
+    D_imp = DT_ratio * D_tank
+    N_rps_t = N_rpm_t / 60.0
+    Q_transfer_t = Q_op if (use_transfer and Q_op > 0) else 0.0
+    t_transfer_t = (V_tote / Q_op) if Q_op > 0 else 29.0
+
+    # predicted final blend viscosity (log-mixing on mass fractions)
+    m_tote = V_tote * rho
+    c_final = (heel_kg * c_heel + m_tote * 1.0) / (heel_kg + m_tote)
+    mu_conc_10 = float(ph.apparent_viscosity(10.0, rheo))
+    mu_final = np.exp(c_final * np.log(mu_conc_10) + (1 - c_final) * np.log(1e-3))
+    mu_heel = np.exp(c_heel * np.log(mu_conc_10) + (1 - c_heel) * np.log(1e-3))
+
+    cc = st.columns(5)
+    cc[0].metric("Heel μ (log-mix)", f"{mu_heel*1000:.0f} cP")
+    cc[1].metric("Final blend μ", f"{mu_final*1000:.0f} cP",
+                 "in 400–600 target" if 0.4 <= mu_final <= 0.6 else "outside 400–600 target")
+    cc[2].metric("Impeller Re_i", f"{heel_rho * N_rps_t * D_imp**2 / mu_final:.0f}")
+    cc[3].metric("Tip speed", f"{np.pi * D_imp * N_rps_t:.1f} m/s")
+    cc[4].metric("Transfer jet", f"{Q_transfer_t*1000:.0f} L/s × {t_transfer_t:.0f} s"
+                 if Q_transfer_t > 0 else "off")
+
+    tank_cfg = dict(D_tank=D_tank, H_liq=H_liq, N=N_grid, rho=heel_rho,
+                    impeller=impeller, D_imp=D_imp, z_imp_frac=z_imp_frac,
+                    N_rps=N_rps_t, baffles=baffles_on,
+                    Q_recirc=Q_recirc_Ls / 1000.0, Q_transfer=Q_transfer_t,
+                    k_pump=k_pump)
+    run_key = (str(sorted(tank_cfg.items())), str(rheo), c_heel, t_end_t, D_m,
+               t_transfer_t)
+
+    if st.button("Run tank simulation", type="primary"):
+        bar = st.progress(0.0, text="Solving…")
+
+        def prog(frac, tt, d):
+            bar.progress(min(frac, 1.0),
+                         text=f"t = {tt:.0f} s · σ_c = {d['c_std']:.3f} · "
+                              f"P_drive = {d['P_drive']:.0f} W")
+
+        res = tk.run_tank(rheo, mu_water=1e-3, c_heel=c_heel,
+                          t_transfer=t_transfer_t, t_end=t_end_t, D_m=D_m,
+                          progress=prog, **tank_cfg)
+        bar.empty()
+        st.session_state["tank_res"] = res
+        st.session_state["tank_key"] = run_key
+
+    if st.session_state.get("tank_key") == run_key and "tank_res" in st.session_state:
+        res = st.session_state["tank_res"]
+        s_t = res["solver"]
+        fin = res["final"]
+        # correlations (approximate, regime-flagged)
+        Re_i = heel_rho * N_rps_t * D_imp**2 / mu_final
+        Np_turb, Kp = (1.27, 41.0) if impeller == "pitched" else (5.0, 65.0)
+        Np_corr = max(Np_turb, Kp / max(Re_i, 1.0))
+        Nq_corr = 0.79 if impeller == "pitched" else 0.72
+        theta_corr = 5.2 * (D_tank / D_imp) ** 2 / N_rps_t if N_rps_t > 0 else np.nan
+
+        cc = st.columns(5)
+        cc[0].metric("θ95 (solve)", f"{res['theta95']:.0f} s" if res["theta95"] else "> run",
+                     f"corr ≈ {theta_corr:.0f} s")
+        cc[1].metric("Np (drive power)", f"{fin['Np_avg']:.2f}", f"corr ≈ {Np_corr:.2f}")
+        cc[2].metric("Nq (impeller flux)", f"{fin['Nq']:.2f}", f"corr ≈ {Nq_corr:.2f}")
+        cc[3].metric("P_drive avg", f"{fin['P_drive_avg']:.0f} W")
+        cc[4].metric("ε_avg", f"{fin['eps_avg']:.3f} W/kg")
+
+        nu_blend = mu_final / heel_rho
+        eta_k = (nu_blend**3 / max(fin["eps_avg"], 1e-12)) ** 0.25
+        Delta = (s_t.hx * s_t.hy * s_t.hz) ** (1 / 3)
+        regime = "DNS-range (grid resolves most motion)" if Re_i < 500 else \
+            "LES-lite (Smagorinsky carries sub-grid dissipation)"
+        st.caption(f"Regime: Re_i ≈ {Re_i:.0f} → {regime}. Grid Δ = {Delta*1000:.0f} mm, "
+                   f"Kolmogorov η ≈ {eta_k*1000:.1f} mm (Δ/η ≈ {Delta/eta_k:.0f}), "
+                   f"Batchelor λ_B ≈ {eta_k/np.sqrt(nu_blend/D_m)*1e6:.0f} µm. "
+                   f"Scalar mass drift before correction: {s_t.scalar_drift*100:+.2f}%/step. "
+                   "Np/Nq correlations are turbulent-regime values; at transitional "
+                   "Re_i expect order-of-magnitude agreement only — disagreement is "
+                   "reported, not tuned away.")
+
+        # variance decay
+        fig, ax = plt.subplots(figsize=(7.5, 3.8))
+        sr = res["sigma_ref"] if res["sigma_ref"] else res["stds"].max()
+        ax.plot(res["times"], res["stds"] / sr)
+        ax.axhline(0.05, ls="--", color="gray", label="σ/σ₀ = 0.05 (θ95)")
+        if Q_transfer_t > 0:
+            ax.axvline(t_transfer_t, ls=":", color="gray", label="transfer ends")
+        ax.set_xlabel("t (s)")
+        ax.set_ylabel("σ_c / σ₀")
+        ax.set_ylim(0, 1.05)
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=8)
+        st.pyplot(fig)
+        plt.close(fig)
+
+        # slices: vertical plane through axis (x-z at y = yc)
+        snaps = res["snapshots"]
+        snap_times = sorted(snaps.keys())
+        pick = [snap_times[0], snap_times[len(snap_times) // 2], snap_times[-1]]
+        j_mid = s_t.Ny // 2
+        extent = [0, s_t.Lx, 0, s_t.Lz]
+        fig, axes = plt.subplots(2, 3, figsize=(11, 6.4), sharex=True, sharey=True)
+        for col, tt in enumerate(pick):
+            c_snap = np.ma.masked_where(s_t.solid, snaps[tt]["c"])
+            sp_snap = np.ma.masked_where(s_t.solid, snaps[tt]["speed"])
+            im0 = axes[0, col].imshow(c_snap[:, j_mid, :].T, origin="lower",
+                                      extent=extent, aspect="auto", vmin=0, vmax=1,
+                                      cmap="viridis")
+            axes[0, col].set_title(f"c at t = {tt:.0f} s", fontsize=10)
+            im1 = axes[1, col].imshow(sp_snap[:, j_mid, :].T, origin="lower",
+                                      extent=extent, aspect="auto", cmap="magma")
+            axes[1, col].set_title(f"|u| at t = {tt:.0f} s", fontsize=10)
+        fig.colorbar(im0, ax=axes[0, :], shrink=0.85, label="c")
+        fig.colorbar(im1, ax=axes[1, :], shrink=0.85, label="m/s")
+        for ax in axes.ravel():
+            ax.set_xlabel("x (m)")
+            ax.set_ylabel("z (m)")
+        fig.tight_layout()
+        st.pyplot(fig)
+        plt.close(fig)
+        st.caption("Vertical plane through the tank axis. White = outside the "
+                   "cylinder / baffles. Watch the transfer-jet plume (offset "
+                   "nozzle, right of axis) and the impeller circulation loop.")
+    else:
+        st.info("Set the tank controls and press **Run tank simulation**. "
+                "Defaults: pitched-blade D/T = 0.4 at 90 rpm, recirculation "
+                "40 L/s, transfer jet from the Phase-1 operating point.")
+
 with tab_theory:
     st.markdown(r"""
 ### 1. The shell balance — stress before rheology
@@ -412,4 +575,108 @@ Quasi-steady: at each instant the operating point is recomputed with the
 current tote level (static lift) and tank level (nozzle submergence).
 Transfer time $t = \int dV/Q(V)$. For a stiff PD pump $Q$ is nearly
 constant and $t \approx V_{tote}/Q$.
+
+---
+
+## Phase 2 — the tank in three dimensions
+
+### 8. The equations and the projection method
+
+In the tank we solve incompressible Navier–Stokes with a
+generalized-Newtonian viscosity:
+
+$$\frac{\partial \mathbf{u}}{\partial t} + (\mathbf{u}\cdot\nabla)\mathbf{u}
+= -\frac{1}{\rho}\nabla p + \frac{1}{\rho}\nabla\cdot\left[\mu(\dot\gamma, c)\left(\nabla\mathbf{u} + \nabla\mathbf{u}^{T}\right)\right],
+\qquad \nabla\cdot\mathbf{u} = 0,$$
+
+plus advection–diffusion of the detergent fraction $c$. Pressure has no
+evolution equation — it is whatever it must be to keep the flow
+divergence-free. Chorin's projection splits each step: advect and diffuse
+to get a provisional $\mathbf{u}^*$, then solve
+
+$$\nabla^2 p = \frac{\rho}{\Delta t}\nabla\cdot\mathbf{u}^*,
+\qquad \mathbf{u} = \mathbf{u}^* - \frac{\Delta t}{\rho}\nabla p.$$
+
+Geometrically: $\mathbf{u}^*$ is projected onto the space of
+divergence-free fields, and $\nabla p$ is the component that had to be
+removed. The vorticity form $\partial_t\boldsymbol{\omega} +
+(\mathbf{u}\cdot\nabla)\boldsymbol{\omega} =
+(\boldsymbol{\omega}\cdot\nabla)\mathbf{u} + \nu\nabla^2\boldsymbol{\omega}$
+says what the impeller must do: stretch and fold vortex lines
+($(\boldsymbol{\omega}\cdot\nabla)\mathbf{u}$) faster than viscosity
+smears them out.
+
+### 9. The MAC grid — why velocities live on faces
+
+On a collocated grid, a checkerboard pressure field produces zero
+discrete gradient — a spurious mode. The MAC (marker-and-cell) grid puts
+$p$ and $c$ at cell centers and each velocity component on the face it
+flows through. Then the discrete divergence of a cell is exactly the net
+flux through its faces, and $\nabla\cdot\mathbf{u} = 0$ holds to solver
+tolerance, not approximately. Walls, baffles and the cylinder are
+stair-stepped solid cells; the pressure sees a no-through-flow (Neumann)
+condition at their faces. The impeller is a *drive region*: faces in the
+swept volume are relaxed toward solid-body rotation $\boldsymbol{\Omega}\times\mathbf{r}$
+plus a pumping component (axial for pitched-blade, radial for Rushton),
+then the projection lets fluid pass through the impeller plane — the
+discharge magnitude is partly prescribed, the tank-scale circulation
+emerges. Advection is MacCormack-corrected semi-Lagrangian (2nd-order,
+limited); plain semi-Lagrangian was measured 15–25% too dissipative on
+the Taylor–Green test and rejected.
+
+**Validation before any mixing claim** (`test_solver.py`): Taylor–Green
+energy decay $E \sim e^{-4\nu t}$ within 4% at $t=2$; lid-driven cavity
+centerline vs Ghia et al. (1982) to max error 0.004 at $Re=100$ on a
+$48^2$ grid; $\max|\nabla\cdot\mathbf{u}| \sim 10^{-6}$; scalar mass drift
+1.2% uncorrected, exact with the global rescale.
+
+### 10. Impeller numbers: $Re_i$, $N_p$, $N_q$
+
+$$Re_i = \frac{\rho N D^2}{\mu}, \qquad
+N_p = \frac{P}{\rho N^3 D^5}, \qquad
+N_q = \frac{Q_{imp}}{N D^3}.$$
+
+For a shear-thinning blend, $\mu$ is evaluated at the Metzner–Otto average
+shear rate $\dot\gamma_{avg} = k_s N$ ($k_s \approx 11$ pitched-blade).
+Laminar: $N_p Re_i = K_p$ = const (power is viscous, $P \propto \mu N^2 D^3$).
+Turbulent: $N_p$ = const (power is inertial, $P \propto \rho N^3 D^5$) —
+pitched-blade $N_p \approx 1.27$, $N_q \approx 0.79$; Rushton
+$N_p \approx 5$, $N_q \approx 0.72$. The app extracts $N_p$ from the
+drive-region power and $N_q$ from the flux through the impeller plane and
+prints both against these correlations; at transitional $Re_i$ only
+order-of-magnitude agreement is expected.
+
+### 11. Turbulence honesty: DNS, LES-lite, and the scales
+
+The smallest eddies live at the Kolmogorov scale
+$\eta = (\nu^3/\varepsilon)^{1/4}$ with $\varepsilon = P/(\rho V)$; scalar
+structure survives down to the Batchelor scale
+$\lambda_B = \eta/\sqrt{Sc}$, $Sc = \nu/D_m \sim 10^{5}$–$10^{6}$ here —
+molecular diffusion is hopelessly slow at tank scale, so blending is
+*stirring* (stretching interfaces until $\lambda_B$ is reached locally),
+not diffusion. On a $20\times20\times48$ grid, $\Delta \approx 90$ mm
+while $\eta \approx$ a few mm: the grid cannot see the cascade's end.
+So the model is DNS only while $Re_i$ is a few hundred; beyond that a
+Smagorinsky eddy viscosity $\nu_t = (C_s\Delta)^2\sqrt{2\mathbf{D}:\mathbf{D}}$
+carries the sub-grid dissipation and the app says which regime a run is
+in, with $\Delta/\eta$ printed. Blend time is measured from the variance
+decay $\sigma_c^2(t)/\sigma_{c,0}^2$; $\theta_{95}$ is when
+$\sigma_c/\sigma_{c,0} = 0.05$. The turbulent correlation
+$N\theta_{95} \approx 5.2\,(T/D)^2$ (Grenville) is printed for contrast.
+
+### 12. The $\mu(c)$ coupling and the recirculation loop
+
+Viscosity couples back to concentration by log-mixing (the same rule as
+the Phase-1 dilution arithmetic):
+
+$$\ln \mu(\dot\gamma, c) = c\,\ln \mu_{conc}(\dot\gamma) + (1-c)\,\ln \mu_{water}.$$
+
+A pocket of concentrate is therefore a pocket of high viscosity that
+resists being torn apart — the solve sees this through
+$\mu(\dot\gamma(\mathbf{x},t), c(\mathbf{x},t))$ at every cell. The
+recirculation loop (bottom outlet → pump → top return nozzle) enters as
+prescribed-velocity patches; its turnover time $V/Q_{recirc} \approx 225$ s
+at 40 L/s is the clock the impeller circulation competes with. Which one
+wins — impeller pumping $Q_{imp} = N_q N D^3$ or the loop — is read off
+the solved field, not assumed.
 """)
