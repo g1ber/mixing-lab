@@ -108,3 +108,45 @@ fig.tight_layout()
 fig.savefig("preview_mooney_batch.png", dpi=130)
 plt.close(fig)
 print("previews written")
+
+# --- 4. Tank (Phase 2): variance decay + slices from a saved run ---
+# Requires tank_run_default.pkl / tank_fields_default.npz from a run_tank()
+# execution (see tank.py). Skipped silently if absent.
+import os, pickle
+if os.path.exists("tank_run_default.pkl") and os.path.exists("tank_fields_default.npz"):
+    res = pickle.load(open("tank_run_default.pkl", "rb"))
+    d = np.load("tank_fields_default.npz")
+    solid = d["solid"]
+    Lx, Lz = float(d["Lx"]), float(d["Lz"])
+    sr = res["sigma_ref"] or res["stds"].max()
+    fig, ax = plt.subplots(figsize=(7.5, 3.8))
+    ax.plot(res["times"], res["stds"] / sr)
+    ax.axhline(0.05, ls="--", color="gray", label="σ/σ₀ = 0.05 (θ95)")
+    ax.axvline(29.3, ls=":", color="gray", label="transfer ends")
+    ax.set_xlabel("t (s)"); ax.set_ylabel("σ_c / σ₀"); ax.set_ylim(0, 1.3)
+    ax.grid(alpha=0.3); ax.legend(fontsize=8)
+    ax.set_title("Tank blend: variance decay (default run)")
+    fig.tight_layout(); fig.savefig("preview_tank_variance.png", dpi=110)
+    plt.close(fig)
+
+    snap_t = sorted(float(k[2:]) for k in d.files if k.startswith("c_"))
+    pick = [snap_t[1], snap_t[len(snap_t) // 2], snap_t[-1]]
+    j_mid = solid.shape[1] // 2
+    extent = [0, Lx, 0, Lz]
+    fig, axes = plt.subplots(2, 3, figsize=(11, 6.4), sharex=True, sharey=True)
+    for col, tt in enumerate(pick):
+        c_s = np.ma.masked_where(solid, d[f"c_{tt}"])
+        sp_s = np.ma.masked_where(solid, d[f"sp_{tt}"])
+        im0 = axes[0, col].imshow(c_s[:, j_mid, :].T, origin="lower", extent=extent,
+                                  aspect="auto", vmin=0.7, vmax=1.0, cmap="viridis")
+        axes[0, col].set_title(f"c at t={tt:.0f}s", fontsize=10)
+        im1 = axes[1, col].imshow(sp_s[:, j_mid, :].T, origin="lower", extent=extent,
+                                  aspect="auto", cmap="magma")
+        axes[1, col].set_title(f"|u| at t={tt:.0f}s", fontsize=10)
+    fig.colorbar(im0, ax=axes[0, :], shrink=0.85, label="c")
+    fig.colorbar(im1, ax=axes[1, :], shrink=0.85, label="m/s")
+    for ax in axes.ravel():
+        ax.set_xlabel("x (m)"); ax.set_ylabel("z (m)")
+    fig.tight_layout(); fig.savefig("preview_tank_slices.png", dpi=110)
+    plt.close(fig)
+    print("tank previews written")
