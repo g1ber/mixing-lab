@@ -470,13 +470,17 @@ fully-developed pipe flow. Pressure pushes on its ends with force
 $\Delta p\,\pi r^2$; shear on its curved surface resists with
 $\tau(r)\,2\pi r L$. Balance gives, for **any** fluid,
 
-$$\tau(r) = \frac{r\,\Delta p}{2L}, \qquad \tau_w = \frac{R\,\Delta p}{2L}.$$
+$$
+\tau(r) = \frac{r\,\Delta p}{2L}, \qquad \tau_w = \frac{R\,\Delta p}{2L}.
+$$
 
 The stress distribution is statics. The constitutive law $\dot\gamma(\tau)$
 then picks the velocity profile, and slip only adds a wall offset. The flow
 rate follows from integrating the profile (Rabinowitsch–Mooney integral):
 
-$$Q = \pi \int_0^R r^2 \dot\gamma(r)\,dr + \pi R^2 u_s.$$
+$$
+Q = \pi \int_0^R r^2 \dot\gamma(r)\,dr + \pi R^2 u_s.
+$$
 
 ### 2. Constitutive laws and profiles
 
@@ -487,20 +491,62 @@ $u(r) = \frac{\Delta p}{4\mu L}(R^2-r^2) + u_s$, and $f = 64/Re$.
 wall shear rate $\dot\gamma_w = \left(\frac{3n+1}{4n}\right)\frac{8U}{D}$
 (Rabinowitsch–Mooney correction). With the Metzner–Reed Reynolds number
 
-$$Re_{MR} = \frac{\rho D^n U^{2-n}}{K\,8^{\,n-1}\left(\frac{3n+1}{4n}\right)^n},$$
+$$
+Re_{MR} = \frac{\rho D^n U^{2-n}}{K\,8^{\,n-1}\left(\frac{3n+1}{4n}\right)^n},
+$$
 
 the laminar friction law $f = 64/Re_{MR}$ survives unchanged.
 
 **Bingham** $\tau = \tau_y + \mu_p\dot\gamma$: a solid plug rides in the core
 where $\tau < \tau_y$. Buckingham–Reiner:
 
-$$Q = \frac{\pi R^4 \Delta p}{8\mu_p L}\left[1 - \frac{4}{3}\frac{\tau_y}{\tau_w} + \frac{1}{3}\left(\frac{\tau_y}{\tau_w}\right)^4\right] + \pi R^2 u_s,$$
+$$
+Q = \frac{\pi R^4 \Delta p}{8\mu_p L}\left[1 - \frac{4}{3}\frac{\tau_y}{\tau_w} + \frac{1}{3}\left(\frac{\tau_y}{\tau_w}\right)^4\right] + \pi R^2 u_s,
+$$
 
 and nothing moves until $\Delta p > \Delta p_y = 4L\tau_y/D$.
 
 **Carreau**: $\mu(\dot\gamma) = \mu_\infty + (\mu_0-\mu_\infty)(1+(\lambda\dot\gamma)^2)^{(n-1)/2}$ —
 no closed form; the app inverts $\tau(\dot\gamma)$ numerically and uses the
 same integral.
+
+**Turbulent friction.** The laminar laws above die at transition
+($Re \approx 2100$ in the app) because eddies, not molecules, carry the
+momentum. A geometric argument recovers the profile shape: an eddy at
+distance $y$ from the wall can be at most $\sim y$ across, so with
+Prandtl's mixing length $\ell = \kappa y$ the turbulent stress
+$\tau_t \sim \rho(\ell\, du/dy)^2$ in the near-wall layer where
+$\tau \approx \tau_w$ gives $du/dy = u_\tau/(\kappa y)$ — the log law
+
+$$
+u^+ = \frac{1}{\kappa}\ln y^+ + B, \qquad u_\tau = \sqrt{\tau_w/\rho},
+\quad y^+ = \frac{y\,u_\tau}{\nu},
+$$
+
+with $\kappa = 0.41$, $B = 5.0$. Integrating the log law across the pipe
+gives the Prandtl–Kármán friction law; wall roughness $\varepsilon$
+shifts the log law downward once it pokes through the viscous sublayer
+($y^+ \lesssim 5$). Colebrook interpolates the smooth and rough limits;
+Haaland is its explicit approximation, and is what the app evaluates:
+
+$$
+\frac{1}{\sqrt{f}} = -2.0\log_{10}\left(\frac{\varepsilon/D}{3.7} +
+\frac{2.51}{Re\sqrt{f}}\right) \quad\text{(Colebrook)}, \qquad
+f \approx \left\{-1.8\log_{10}\left[\left(\frac{\varepsilon/D}{3.7}\right)^{1.11}
++ \frac{6.9}{Re}\right]\right\}^{-2} \quad\text{(Haaland)}.
+$$
+
+For power-law fluids Dodge–Metzner plays the same role with $Re_{MR}$:
+
+$$
+\frac{1}{\sqrt{f}} = \frac{4.0}{n^{0.75}}\log_{10}\left(Re_{MR}\,
+f^{\,1-n/2}\right) - \frac{0.4}{n^{1.2}}.
+$$
+
+Carreau and Bingham have no accepted turbulent correlation; the app
+falls back to Newtonian friction at the wall apparent viscosity and
+flags the regime as approximate. With slip, the log law shifts up by
+$\Delta U^+ \approx b^+$ (§3) and the app solves for $u_\tau$ directly.
 
 ### 3. Wall slip
 
@@ -512,8 +558,10 @@ $b = \delta\left(\mu/\mu_s - 1\right)$.
 
 At fixed $\Delta p$ the flow enhancement over no-slip is
 
-$$\frac{Q}{Q_0} = 1 + \frac{4b}{R} \quad\text{(Newtonian)}, \qquad
-\frac{Q}{Q_0} = 1 + \frac{b}{R}\cdot\frac{3n+1}{n} \quad\text{(power-law)}.$$
+$$
+\frac{Q}{Q_0} = 1 + \frac{4b}{R} \quad\text{(Newtonian)}, \qquad
+\frac{Q}{Q_0} = 1 + \frac{b}{R}\cdot\frac{3n+1}{n} \quad\text{(power-law)}.
+$$
 
 At fixed $Q$, $\Delta p$ and $f$ drop by the same factor. Limits:
 $b \to 0$ recovers no-slip exactly; $b/R \to \infty$ gives plug flow with
@@ -522,7 +570,9 @@ $\Delta p \to 0$.
 **Mooney's method** measures slip without knowing the constitutive law. At
 fixed $\tau_w$, the apparent wall shear rate obeys
 
-$$\dot\gamma_a = \frac{8U}{D} = \dot\gamma_{\text{true}}(\tau_w) + \frac{8u_s}{D},$$
+$$
+\dot\gamma_a = \frac{8U}{D} = \dot\gamma_{\text{true}}(\tau_w) + \frac{8u_s}{D},
+$$
 
 so a plot of $\dot\gamma_a$ against $1/R$ is a straight line of slope
 $4u_s$. For yield-stress fluids slip often switches on only above a critical
@@ -546,7 +596,17 @@ Poiseuille flow, hence $\propto \Delta p/\mu$. The operating point is the
 intersection of the pump curve with the system curve
 $\Delta p_{sys}(Q) = \Delta p_{fric}(Q) + \rho g H_{lift} + \Delta p_{nozzle} + \Delta p_{minors}$.
 
-### 5. Nozzle
+**Minor losses.** Entrances, exits, elbows and valves each cost
+$\Delta p = K\,\frac{1}{2}\rho U^2$. One case is pure momentum bookkeeping:
+a sudden expansion from $U_1$ to $U_2$ loses exactly
+$\Delta p = \frac{1}{2}\rho (U_1-U_2)^2$ (Borda–Carnot) — the kinetic
+energy of the velocity difference is dissipated in the mixing zone
+downstream, whatever the details of that zone. A pipe exit into a tank
+is the extreme case $U_2 \to 0$: the whole dynamic head is lost. The app
+lumps fittings into a single $\Sigma K$ (default 2.3 for entrance +
+elbows) added to the system curve.
+
+### 5. Nozzle, diffuser, and discharge into the tank
 
 Bernoulli along a streamline through the contraction, corrected by the
 discharge coefficient: $\Delta p_{nozzle} \approx \frac{\rho U_n^2}{2 C_d^2}$.
@@ -555,13 +615,34 @@ orifice) — the jet necks below the geometric area. Cavitation threatens
 when the cavitation number $\sigma = (p - p_v)/(\frac{1}{2}\rho U_n^2)$
 falls toward unity; for a viscous detergent at these speeds it does not.
 
+**Diffuser** — the nozzle run backwards. A gradual expansion trades
+velocity for pressure: ideal recovery $C_p = 1 - (A_1/A_2)^2$ from
+Bernoulli. Real recovery falls short because the adverse pressure
+gradient thickens the boundary layer and, beyond a half-angle of
+roughly $5$–$7^\circ$, separates it; the diffuser stalls and recovery
+collapses toward the Borda–Carnot sudden-expansion value (§4). The
+present train has no diffuser — the nozzle discharges straight into
+the tank — but the same separation physics is what the tank inlet sees.
+
+**Discharge into the tank.** A free round jet entrains the fluid around
+it: volume flux grows roughly linearly with distance from the nozzle
+while centerline velocity decays like $1/x$, so the jet is a mixer in
+its own right — in the Phase-2 field the transfer jet appears as a
+plume, not a pipe. If the nozzle is submerged (downcomer to the tank
+rim), the tank liquid adds its hydrostatic head $\rho g h_{sub}$ to the
+nozzle pressure drop and the jet discharges into liquid from the start;
+the app's submergence control switches between the two, and the batch
+integration (§7) moves the boundary as the tank fills.
+
 ### 6. Filter (optional unit)
 
 A bundle of pores is a bundle of Poiseuille tubes: Darcy's law
 $\Delta p = \mu U L/k$. The Kozeny–Carman permeability follows from the
 hydraulic radius of the pore space,
 
-$$k = \frac{\varepsilon^3 d_p^2}{180\,(1-\varepsilon)^2},$$
+$$
+k = \frac{\varepsilon^3 d_p^2}{180\,(1-\varepsilon)^2},
+$$
 
 with a Forchheimer (inertial) correction $\beta\rho U^2 L$ at higher rates.
 Cake growth adds a resistance proportional to deposited mass
@@ -585,17 +666,21 @@ constant and $t \approx V_{tote}/Q$.
 In the tank we solve incompressible Navier–Stokes with a
 generalized-Newtonian viscosity:
 
-$$\frac{\partial \mathbf{u}}{\partial t} + (\mathbf{u}\cdot\nabla)\mathbf{u}
+$$
+\frac{\partial \mathbf{u}}{\partial t} + (\mathbf{u}\cdot\nabla)\mathbf{u}
 = -\frac{1}{\rho}\nabla p + \frac{1}{\rho}\nabla\cdot\left[\mu(\dot\gamma, c)\left(\nabla\mathbf{u} + \nabla\mathbf{u}^{T}\right)\right],
-\qquad \nabla\cdot\mathbf{u} = 0,$$
+\qquad \nabla\cdot\mathbf{u} = 0,
+$$
 
 plus advection–diffusion of the detergent fraction $c$. Pressure has no
 evolution equation — it is whatever it must be to keep the flow
 divergence-free. Chorin's projection splits each step: advect and diffuse
 to get a provisional $\mathbf{u}^*$, then solve
 
-$$\nabla^2 p = \frac{\rho}{\Delta t}\nabla\cdot\mathbf{u}^*,
-\qquad \mathbf{u} = \mathbf{u}^* - \frac{\Delta t}{\rho}\nabla p.$$
+$$
+\nabla^2 p = \frac{\rho}{\Delta t}\nabla\cdot\mathbf{u}^*,
+\qquad \mathbf{u} = \mathbf{u}^* - \frac{\Delta t}{\rho}\nabla p.
+$$
 
 Geometrically: $\mathbf{u}^*$ is projected onto the space of
 divergence-free fields, and $\nabla p$ is the component that had to be
@@ -627,14 +712,17 @@ the Taylor–Green test and rejected.
 **Validation before any mixing claim** (`test_solver.py`): Taylor–Green
 energy decay $E \sim e^{-4\nu t}$ within 4% at $t=2$; lid-driven cavity
 centerline vs Ghia et al. (1982) to max error 0.004 at $Re=100$ on a
-$48^2$ grid; $\max|\nabla\cdot\mathbf{u}| \sim 10^{-6}$; scalar mass drift
+$48^2$ grid; $\max|\nabla\cdot\mathbf{u}| \sim 10^{-13}$ with the direct
+Poisson solve ($10^{-6}$ with the SOR fallback); scalar mass drift
 1.2% uncorrected, exact with the global rescale.
 
 ### 10. Impeller numbers: $Re_i$, $N_p$, $N_q$
 
-$$Re_i = \frac{\rho N D^2}{\mu}, \qquad
+$$
+Re_i = \frac{\rho N D^2}{\mu}, \qquad
 N_p = \frac{P}{\rho N^3 D^5}, \qquad
-N_q = \frac{Q_{imp}}{N D^3}.$$
+N_q = \frac{Q_{imp}}{N D^3}.
+$$
 
 For a shear-thinning blend, $\mu$ is evaluated at the Metzner–Otto average
 shear rate $\dot\gamma_{avg} = k_s N$ ($k_s \approx 11$ pitched-blade).
@@ -664,12 +752,23 @@ decay $\sigma_c^2(t)/\sigma_{c,0}^2$; $\theta_{95}$ is when
 $\sigma_c/\sigma_{c,0} = 0.05$. The turbulent correlation
 $N\theta_{95} \approx 5.2\,(T/D)^2$ (Grenville) is printed for contrast.
 
+Diffusion timescales make the point quantitative: diffusion crosses a
+length $L$ in $t_D \sim L^2/D_m$. Across the tank ($L \sim 1$ m,
+$D_m \sim 10^{-9}$ m²/s) that is $\sim 10^9$ s — decades; across a
+Batchelor-scale striation ($\lambda_B \sim 10\ \mu$m) it is $\sim 0.1$ s.
+The Péclet number $Pe = UL/D_m \sim 10^{8}$–$10^{9}$ here says advection
+wins at every scale the grid can see; stirring's whole job is to stretch
+and fold interfaces until the remaining diffusion distance is
+microscopic, and only then does $D_m$ finish the blend.
+
 ### 12. The $\mu(c)$ coupling and the recirculation loop
 
 Viscosity couples back to concentration by log-mixing (the same rule as
 the Phase-1 dilution arithmetic):
 
-$$\ln \mu(\dot\gamma, c) = c\,\ln \mu_{conc}(\dot\gamma) + (1-c)\,\ln \mu_{water}.$$
+$$
+\ln \mu(\dot\gamma, c) = c\,\ln \mu_{conc}(\dot\gamma) + (1-c)\,\ln \mu_{water}.
+$$
 
 A pocket of concentrate is therefore a pocket of high viscosity that
 resists being torn apart — the solve sees this through
@@ -679,4 +778,22 @@ prescribed-velocity patches; its turnover time $V/Q_{recirc} \approx 225$ s
 at 40 L/s is the clock the impeller circulation competes with. Which one
 wins — impeller pumping $Q_{imp} = N_q N D^3$ or the loop — is read off
 the solved field, not assumed.
+
+### 13. Regime map — which physics is running
+
+| Unit | Number | Regimes |
+|---|---|---|
+| Pipe | $Re$ or $Re_{MR}$ | laminar ($< 2100$): §1–2 profiles; turbulent: Colebrook / Dodge–Metzner (§2) |
+| Pipe wall | $b/R$ | $\ll 1$: no-slip; $\sim 0.1$: slip enhancement $1 + 4b/R$; $\gg 1$: plug flow (§3) |
+| Nozzle | $\sigma$ | $\gg 1$: no cavitation; $\to 1$: cavitation risk (§5) |
+| Filter | $Re_p = \rho U d_p/\mu$ | $< 1$: Darcy; larger: Forchheimer correction (§6) |
+| Tank | $Re_i$ | $< 10$: laminar, $N_p Re_i = K_p$; $10$–$10^4$: transitional; $> 10^4$: turbulent, $N_p$ const (§10) |
+| Tank grid | $\Delta/\eta$ | $\lesssim 1$: DNS; $\gg 1$: Smagorinsky sub-grid model (§11) |
+| Blending | $Pe = UL/D_m$ | $\gg 1$: stirring-limited; $\sim 1$: diffusion-limited (§11) |
+
+The default operating point sits at pipe $Re \approx 380$ (laminar,
+slip-sensitive), tank $Re_i \approx 1500$ (transitional),
+$\Delta/\eta$ of order 20 (LES-lite) and $Pe \sim 10^{8}$ — the app
+prints $Re$, $Re_i$ and $\Delta/\eta$ with each run so the regime is
+never a guess.
 """)
