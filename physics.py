@@ -16,6 +16,9 @@ with a log-law slip shift) and Dodge-Metzner (power-law).
 
 import numpy as np
 
+# np.trapezoid is numpy>=2.0; np.trapz is the pre-2.0 name for the same call.
+_trapezoid = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
+
 G_GRAV = 9.80665
 KAPPA = 0.41  # von Karman constant
 B_LOG = 5.0   # log-law intercept
@@ -102,7 +105,7 @@ def _Q_profile_numeric(G, R, rheo, nr=240):
     r = np.linspace(0.0, R, nr)
     tau = r * G / 2.0
     gam = shear_rate(tau, rheo)
-    return np.pi * np.trapezoid(r**2 * gam, r)
+    return np.pi * _trapezoid(r**2 * gam, r)
 
 
 def Q_of_G(G, R, rheo, slip):
@@ -173,7 +176,7 @@ def pipe_solution(Q_target, R, L, rheo, slip, nr=240):
     seg = 0.5 * (gam[:-1] + gam[1:]) * np.diff(r)
     integ = np.concatenate([np.cumsum(seg[::-1])[::-1], [0.0]])
     u = u_s + integ
-    Q_check = 2.0 * np.pi * np.trapezoid(u * r, r)
+    Q_check = 2.0 * np.pi * _trapezoid(u * r, r)
     U = Q_target / (np.pi * R**2)
     return {
         "G": G, "dp": G * L, "r": r, "u": u, "tau": tau, "gamma": gam,
