@@ -18,8 +18,13 @@ nozzle → stirred tank (10,000 kg rating, 15 ft tall, one impeller + recirculat
   Solver validated in `test_solver.py` (Taylor–Green energy decay;
   lid-driven cavity vs Ghia et al. 1982; divergence; scalar conservation)
   before any mixing claim.
-- Phase 3: regime map + remaining theory polish.
-- Phase 4: final verification + GitHub push (Phase 1 and 2 already pushed).
+- **Phase 3 (done): theory completion + regime map.** Turbulent friction
+  (log law, Colebrook/Haaland, Dodge–Metzner), minor losses / Borda–Carnot,
+  diffuser + discharge/submergence, diffusion timescales / Péclet, §13
+  regime map. Verified through the full markdown + KaTeX pipeline
+  (190/190 expressions, 0 errors).
+- Phase 4: final verification + GitHub push (Phases 1–3 pushed; a
+  scalar-transport fix in `solver.py` is verified locally, pending push).
 
 ## Run
 ```
