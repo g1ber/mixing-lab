@@ -60,14 +60,22 @@ def _sample(arr, x, y, z, origin, h, periodic, return_minmax=False):
     frac = []
     for ax, (coord, o, hh) in enumerate(zip((x, y, z), origin, h)):
         f = (coord - o) / hh
-        i0 = np.floor(f).astype(int)
-        frac.append(f - i0)
         n = arr.shape[ax]
+        if not periodic[ax]:
+            # clamp the sample point itself to the domain: clipping only
+            # the indices (previous behavior) left frac computed from the
+            # unclipped position, sampling a shifted interior point
+            f = np.clip(f, 0.0, n - 1.0)
+        i0 = np.floor(f).astype(int)
         if periodic[ax]:
+            frac.append(f - i0)
             i0 = np.mod(i0, n)
             i1 = np.mod(i0 + 1, n)
         else:
-            i0 = np.clip(i0, 0, n - 1)
+            # frac recomputed after clipping i0 so f = n-1 samples the
+            # boundary cell exactly (i0 = n-2, frac = 1)
+            i0 = np.clip(i0, 0, n - 2) if n > 1 else i0 * 0
+            frac.append(f - i0)
             i1 = np.clip(i0 + 1, 0, n - 1)
         idx.append((i0, i1))
     (ix0, ix1), (iy0, iy1), (iz0, iz1) = idx
@@ -551,25 +559,37 @@ class MACSolver:
         else:
             self.w[:, :, 1:-1] -= fac * (p[:, :, 1:] - p[:, :, :-1]) / self.hz
 
-    def _fill_solid_scalar(self, passes=3):
+    def _fill_solid_scalar(self):
         """Extrapolate c into solid cells from fluid neighbors (so that
         semi-Lagrangian departure points landing in a solid cell sample a
-        physical value instead of an artificial 0 — a spurious mass sink)."""
+        physical value instead of an artificial 0 — a spurious mass sink).
+
+        Iterative front propagation: filled cells become sources for the
+        next pass, so the fill reaches solid cells at any depth. (The
+        previous version weighted only by the solid mask, so solid cells
+        not adjacent to fluid were never filled and stayed at c = 0 —
+        52% of solid cells in the tank geometry — draining near-wall
+        fluid cells toward 0 every step.)"""
         if not self.solid.any():
             return
         c = self.c
-        for _ in range(passes):
+        known = ~self.solid
+        for _ in range(max(c.shape) + 2):
+            if known.all():
+                break
             acc = np.zeros_like(c)
             cnt = np.zeros_like(c)
             for ax in range(3):
                 for d in (+1, -1):
                     nb_c = _shift(c, ax, d, self.periodic[ax])
-                    nb_s = _shift(self.solid.astype(float), ax, d, self.periodic[ax])
-                    w = 1.0 - nb_s
-                    acc += w * nb_c
-                    cnt += w
-            fill = self.solid & (cnt > 0)
+                    nb_k = _shift(known.astype(float), ax, d, self.periodic[ax])
+                    acc += nb_k * nb_c
+                    cnt += nb_k
+            fill = (~known) & (cnt > 0)
+            if not fill.any():
+                break
             c[fill] = acc[fill] / cnt[fill]
+            known[fill] = True
         self.c = c
 
     def _advect_scalar(self, dt):
