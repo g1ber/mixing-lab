@@ -330,5 +330,18 @@ Tabs:
    Not verified: live in-app screenshot (localhost wall).
 3. **Theory tab** — derivations per unit (geometric where better, NS where
    it earns its keep) + regime map.
+   **DONE 2026-11-29** (§1–13: shell balance, constitutive laws + turbulent
+   friction (log law, Colebrook/Haaland, Dodge–Metzner), slip, pumps +
+   minor losses (Borda–Carnot), nozzle/diffuser/discharge, filter, batch,
+   NS + projection, MAC grid, Re_i/Np/Nq, turbulence scales + diffusion
+   timescales, μ(c) coupling, regime map). Bug found+fixed: multi-line
+   `$$...$$` blocks with content on the opening line are not valid
+   micromark flow math — Streamlit parsed them as inline, KaTeX errored,
+   and the `$` pairing desynced through the rest of the tab. All display
+   blocks now fence-style. Verified through the full remark-math +
+   rehype-katex pipeline (190/190 spans, 0 errors, 0 leftover `$`) and
+   against KaTeX 0.16.11 — not just per-expression KaTeX parsing, which
+   is what missed the bug the first time. Not verified: live in-app
+   screenshot (localhost wall).
 4. **Verify + push** — conservation, limits, solver benchmarks, KaTeX,
    previews; push to GitHub (repo name on your word, g1ber handle).
